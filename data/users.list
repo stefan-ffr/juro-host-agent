@@ -1,0 +1,16 @@
+# Benutzer, die auf jedem Host existieren sollen.
+#
+# Format:  name:github-handle:sudo:shell
+#
+#   name          lokaler Benutzername
+#   github-handle Konto, von dem die SSH-Schluessel geholt werden
+#                 (leer = keine Schluessel verwalten)
+#   sudo          yes | no  — passwortloses sudo
+#   shell         Login-Shell
+#
+# Ein Benutzer, der hier entfernt wird, wird NICHT geloescht. Das Entfernen
+# eines Zugangs laeuft ueber GitHub: Schluessel dort loeschen, dann ist der
+# Zugang beim naechsten Lauf weg. So kann ein Tippfehler in dieser Datei
+# niemanden aussperren.
+
+stefan:stefan-ffr:yes:/bin/bash

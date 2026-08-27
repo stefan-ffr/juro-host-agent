@@ -1,0 +1,8 @@
+# Nichts Vertrauliches gehoert in dieses Repo — es ist oeffentlich.
+# Diese Eintraege sind eine Sicherung gegen Versehen, keine Erlaubnis.
+*.conf
+!.github/**
+.env
+*.key
+*.pem
+secrets*

@@ -1,0 +1,67 @@
+#!/bin/bash
+# Juro Host Agent — lokaler Starter.
+#
+# Diese Datei ist der einzige Teil, der dauerhaft auf dem Host liegt. Sie ist
+# absichtlich klein und aendert sich fast nie; die gesamte Logik steckt im
+# versionierten Paket, das sie herunterlaedt.
+#
+# Warum ueberhaupt so: Hosts hinter privaten Adressen sind von aussen nicht
+# erreichbar. Statt einen Weg hinein zu bauen, holen sie sich ihren Stand
+# selbst. Sie ziehen dabei ein festgelegtes Release, nicht den letzten Stand
+# von main — ein Rollout ist damit eine Entscheidung und kein Nebeneffekt
+# eines Commits.
+
+set -uo pipefail
+
+CONF="${JURO_AGENT_CONF:-/etc/juro-agent.conf}"
+LOG_DIR=/var/log/juro-agent
+
+AGENT_REPO=stefan-ffr/juro-host-agent
+AGENT_REF=
+AGENT_MODULES=
+
+# shellcheck disable=SC1090
+[ -r "$CONF" ] && . "$CONF"
+
+if [ -z "$AGENT_REF" ]; then
+    echo "AGENT_REF ist in ${CONF} nicht gesetzt — nichts zu tun" >&2
+    exit 1
+fi
+
+mkdir -p "$LOG_DIR"
+LOG="${LOG_DIR}/$(date -u '+%Y-%m-%dT%H-%M-%SZ').log"
+
+{
+    echo "=== juro-agent $(date -u '+%Y-%m-%dT%H:%M:%SZ') ref=${AGENT_REF} ==="
+
+    WORK=$(mktemp -d /tmp/juro-agent.XXXXXX) || exit 1
+    # Auch bei Abbruch aufraeumen — sonst sammeln sich Verzeichnisse in /tmp.
+    trap 'rm -rf "$WORK"' EXIT
+
+    URL="https://github.com/${AGENT_REPO}/archive/refs/tags/${AGENT_REF}.tar.gz"
+    if ! curl -sfL --max-time 60 "$URL" -o "${WORK}/pkg.tar.gz"; then
+        echo "Paket nicht abrufbar: ${URL}"
+        echo "Der Host bleibt auf seinem bisherigen Stand."
+        exit 1
+    fi
+
+    if ! tar -xzf "${WORK}/pkg.tar.gz" -C "$WORK"; then
+        echo "Paket ist beschaedigt — Abbruch, bisheriger Stand bleibt."
+        exit 1
+    fi
+
+    # Das Archiv entpackt in <repo>-<tag>/
+    ROOT=$(find "$WORK" -maxdepth 1 -type d -name 'juro-host-agent-*' | head -1)
+    if [ -z "$ROOT" ] || [ ! -x "${ROOT}/agent.sh" ]; then
+        echo "agent.sh im Paket nicht gefunden — Abbruch."
+        exit 1
+    fi
+
+    AGENT_ROOT="$ROOT" AGENT_MODULES="${AGENT_MODULES:-}" "${ROOT}/agent.sh"
+    echo "=== Ende, exit=$? ==="
+} >> "$LOG" 2>&1
+
+# Nur die letzten 30 Laeufe behalten.
+ls -1t "${LOG_DIR}"/*.log 2>/dev/null | tail -n +31 | xargs -r rm -f
+
+exit 0

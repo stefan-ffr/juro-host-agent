@@ -1,0 +1,63 @@
+name: Release schneiden
+
+# Die Hosts ziehen einen Tag, nicht main. Ein Rollout ist damit eine
+# Entscheidung und kein Nebeneffekt eines Commits: erst wenn hier ein Tag
+# entsteht, kann ihn ein Host ueberhaupt anfordern.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skripte auf Syntaxfehler pruefen
+        # Ein Syntaxfehler wuerde sonst erst auf den Hosts auffallen, und dort
+        # gleichzeitig auf allen.
+        run: |
+          fehler=0
+          for f in agent.sh install.sh bin/juro-agent modules/*.sh; do
+            if bash -n "$f"; then
+              echo "ok      $f"
+            else
+              echo "FEHLER  $f"
+              fehler=1
+            fi
+          done
+          exit $fehler
+
+      - name: Benutzerliste auf Plausibilitaet pruefen
+        # Eine kaputte Zeile hier legt auf jedem Host die Benutzerverwaltung
+        # lahm, deshalb vor dem Release und nicht danach.
+        run: |
+          fehler=0
+          zeilen=0
+          while IFS=: read -r name handle sudo shell; do
+            case "${name:-}" in ''|\#*) continue ;; esac
+            zeilen=$((zeilen + 1))
+            if ! printf '%s' "$name" | grep -qE '^[a-z_][a-z0-9_-]*$'; then
+              echo "FEHLER  ungueltiger Benutzername: ${name}"; fehler=1
+            fi
+            case "${sudo:-}" in yes|no) ;; *) echo "FEHLER  ${name}: sudo muss yes oder no sein, ist '${sudo}'"; fehler=1 ;; esac
+            case "${shell:-}" in /*) ;; *) echo "FEHLER  ${name}: shell muss ein absoluter Pfad sein, ist '${shell}'"; fehler=1 ;; esac
+          done < data/users.list
+          [ "$zeilen" -gt 0 ] || { echo "FEHLER  users.list enthaelt keinen Benutzer"; fehler=1; }
+          echo "${zeilen} Benutzer geprueft"
+          exit $fehler
+
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --repo "${GITHUB_REPOSITORY}"
