@@ -50,6 +50,19 @@ less install.sh
 bash install.sh v1.0.0
 ```
 
+## MikroTik-Router
+
+RouterOS lässt kein bash zu. Für Router liegt in `routeros/` eine eigene
+Fassung, die dieselbe `data/users.list` liest:
+
+```sh
+./routeros/install.sh admin@192.168.88.1
+```
+
+Einzelheiten und die Unterschiede zur Linux-Fassung stehen in
+[`routeros/README.md`](routeros/README.md) — insbesondere, dass ein frischer
+MikroTik keine Wurzelzertifikate hat und der Abruf sonst ungeprüft liefe.
+
 ## Konfiguration
 
 `/etc/juro-agent.conf` auf dem Host:
